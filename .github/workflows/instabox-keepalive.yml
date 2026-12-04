@@ -1,0 +1,27 @@
+name: InstaBox wake
+
+on:
+  schedule:
+    # 每隔 N 分钟检查一次；只有机器不在 running 时才唤醒。
+    # GitHub cron 最小间隔 1 分钟；示例用 */5。要 7.5h 间隔改成 "45 4,11,18 * * *"。
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resume if not running
+        env:
+          # 值都存仓库 Settings（Variables / Secrets），代码与日志不出现明文
+          MACHINE_ID: ${{ vars.MACHINE_ID }}
+          API_KEY: ${{ secrets.INSTABOX_API_KEY }}
+        run: |
+          B="https://api.instabox.sh/v1/machines/${MACHINE_ID}"
+          H="X-API-Key: ${API_KEY}"
+          state="$(curl -s -H "$H" "$B" | jq -r '.state // "unknown"')"
+          echo "state=${state}"
+          if [ "$state" != "running" ]; then
+            curl -s -X POST -H "$H" "$B/resume" >/dev/null
+            echo "resumed"
+          fi
